@@ -39,14 +39,24 @@ class StatusOverlay:
         width = self.label.winfo_reqwidth()
         self.root.geometry(f"+{screen_w - width - 20}+12")
 
+        self.hwnd = None
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _make_click_through(self):
         """Делает окно прозрачным для кликов, чтобы не мешать игре."""
-        hwnd = win32gui.GetParent(self.root.winfo_id())
-        ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+        self.hwnd = win32gui.GetParent(self.root.winfo_id())
+        ex_style = win32gui.GetWindowLong(self.hwnd, win32con.GWL_EXSTYLE)
         ex_style |= win32con.WS_EX_LAYERED | win32con.WS_EX_TRANSPARENT
-        win32gui.SetWindowLong(hwnd, win32con.GWL_EXSTYLE, ex_style)
+        win32gui.SetWindowLong(self.hwnd, win32con.GWL_EXSTYLE, ex_style)
+
+    def _assert_topmost(self):
+        """Переустанавливает окно поверх всех — игра постоянно перехватывает
+        topmost, поэтому делаем это на каждом тике."""
+        if self.hwnd:
+            win32gui.SetWindowPos(
+                self.hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0,
+                win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE,
+            )
 
     def _on_close(self):
         self.stop.set()
@@ -61,6 +71,7 @@ class StatusOverlay:
         else:
             self.label.config(text="AutoDemorgan: Deactivate", fg=COLOR_INACTIVE)
 
+        self._assert_topmost()
         self.root.after(100, self._poll)
 
     def run(self):

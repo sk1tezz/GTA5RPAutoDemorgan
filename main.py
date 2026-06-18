@@ -13,14 +13,25 @@ WINDOW_TITLE = "GTA5.exe"
 
 
 def worker(logger, active: threading.Event, stop: threading.Event):
-    """Пока активен — ждёт кружок 1 и прогоняет проход. Окно ищется лениво."""
+    """Пока активен — непрерывно ждёт кружок 1 и прогоняет проход.
+    Окно ищется лениво. Деактивация — повторным Insert."""
     window = None
     embroidery = None
+    was_active = False
+    last_heartbeat = 0.0
 
     while not stop.is_set():
         if not active.is_set():
+            if was_active:
+                logger.info("Деактивирован")
+                was_active = False
             time.sleep(0.1)
             continue
+
+        if not was_active:
+            logger.info("Активирован — жду кружок 1...")
+            was_active = True
+            last_heartbeat = time.time()
 
         try:
             # Лениво находим окно игры при первой активации
@@ -30,10 +41,14 @@ def worker(logger, active: threading.Event, stop: threading.Event):
                 embroidery = Embroidery(logger, window, utils.TEMPLATES)
                 logger.info("Окно найдено")
 
-            embroidery.run_round()
+            # run_round вернёт False, если кружок 1 не виден — просто ждём дальше
+            if not embroidery.run_round():
+                if time.time() - last_heartbeat > 5:
+                    logger.info("Активен, жду кружок 1...")
+                    last_heartbeat = time.time()
         except Exception as e:
             logger.error(f"Ошибка в воркере: {e}")
-            # Сбрасываем окно — на следующей активации найдём заново
+            # Сбрасываем окно — на следующей итерации найдём заново
             window = None
             embroidery = None
             time.sleep(0.5)
