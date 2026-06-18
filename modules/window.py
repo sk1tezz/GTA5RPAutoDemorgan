@@ -97,6 +97,10 @@ class Window:
                 hwnd = self.get_store_hwnd()
                 if hwnd and hwnd != 0:
                     return hwnd
+            elif self.title.lower().endswith(".exe"):
+                hwnd = self.get_hwnd_by_process(self.title)
+                if hwnd and hwnd != 0:
+                    return hwnd
             else:
                 hwnd = win32gui.FindWindow(None, self.title)
                 if hwnd != 0:
@@ -106,6 +110,37 @@ class Window:
                 raise RuntimeError("HWND невалиден")
 
             time.sleep(0.1)
+
+    @staticmethod
+    def get_hwnd_by_process(process_name: str):
+        """Находит видимое top-level окно процесса по его имени (напр. 'GTA5.exe').
+        Возвращает окно с наибольшей площадью (главное окно игры)."""
+        process_name = process_name.lower()
+        candidates = []
+
+        def enum_windows(hwnd, _):
+            if not win32gui.IsWindowVisible(hwnd):
+                return
+
+            try:
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                if psutil.Process(pid).name().lower() != process_name:
+                    return
+            except Exception:
+                return
+
+            left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+            area = (right - left) * (bottom - top)
+            if area > 0:
+                candidates.append((area, hwnd))
+
+        win32gui.EnumWindows(enum_windows, None)
+
+        if not candidates:
+            return None
+
+        candidates.sort(reverse=True)
+        return candidates[0][1]
 
     @staticmethod
     def get_store_hwnd():

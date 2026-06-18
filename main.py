@@ -7,7 +7,9 @@ from modules.embroidery import Embroidery
 from modules.overlay import StatusOverlay
 from modules.hotkey import hotkey_listener
 
-WINDOW_TITLE = "RAGE Multiplayer"
+# Имя процесса игры — окно ищется по нему (заголовок RAGE MP ненадёжен).
+# Можно указать и обычный заголовок окна, если оканчивается не на .exe.
+WINDOW_TITLE = "GTA5.exe"
 
 
 def worker(logger, active: threading.Event, stop: threading.Event):
