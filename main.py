@@ -4,6 +4,7 @@ import time
 import utils
 from modules.window import Window
 from modules.embroidery import Embroidery
+from modules.carpenter import Carpenter
 from modules.overlay import StatusOverlay
 from modules.hotkey import hotkey_listener
 
@@ -17,6 +18,7 @@ def worker(logger, active: threading.Event, stop: threading.Event):
     Окно ищется лениво. Деактивация — повторным Insert."""
     window = None
     embroidery = None
+    carpenter = None
     was_active = False
     last_heartbeat = 0.0
 
@@ -29,7 +31,7 @@ def worker(logger, active: threading.Event, stop: threading.Event):
             continue
 
         if not was_active:
-            logger.info("Активирован — жду кружок 1...")
+            logger.info("Активирован — жду работу...")
             was_active = True
             last_heartbeat = time.time()
 
@@ -39,12 +41,18 @@ def worker(logger, active: threading.Event, stop: threading.Event):
                 logger.info(f"Ищу окно {WINDOW_TITLE!r}...")
                 window = Window(logger, utils.TEMPLATES, WINDOW_TITLE, timeout=30)
                 embroidery = Embroidery(logger, window, utils.TEMPLATES)
+                carpenter = Carpenter(logger, window)
                 logger.info("Окно найдено")
 
-            # run_round вернёт False, если кружок 1 не виден — просто ждём дальше
-            if not embroidery.run_round():
+            # Определяем тип работы на экране (мини-игры взаимоисключающие):
+            # вышивка детектится кружком 1, токарка — деревянной заготовкой.
+            if embroidery.run_round():
+                pass
+            elif carpenter.run_round(active, stop):
+                pass
+            else:
                 if time.time() - last_heartbeat > 5:
-                    logger.info("Активен, жду кружок 1...")
+                    logger.info("Активен, жду работу...")
                     last_heartbeat = time.time()
         except Exception as e:
             logger.error(f"Ошибка в воркере: {e}")
