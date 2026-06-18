@@ -1,5 +1,6 @@
 from logging import Logger
 import threading
+import math
 import time
 
 import cv2
@@ -17,11 +18,12 @@ WOOD_MIN_AREA = 30000
 # Площадь кружка в пикселях (~50x50 на текущем размере окна 1920x1080)
 DOT_MIN_AREA = 800
 DOT_MAX_AREA = 4000
-# Заполненность bbox блоба (area / (w*h)); у круга ≈0.78, отсекает вытянутые объекты
-DOT_MIN_FILL = 0.6
-# Допустимое отношение сторон bbox кружка (отсекает стамеску и курсор-стрелку)
+# Круглость блоба 4*pi*area/perimeter^2 (у идеального круга = 1.0). Главный признак,
+# отделяющий кружок (~0.9) от прямоугольной стамески (~0.76) и прочих объектов.
+DOT_MIN_CIRCULARITY = 0.8
+# Допустимое отношение сторон bbox — дешёвый пред-фильтр перед расчётом круглости
 DOT_ASPECT_MIN = 0.7
-DOT_ASPECT_MAX = 1.4
+DOT_ASPECT_MAX = 1.5
 # Кружок — это "не дерево" внутри области дерева. Минимальная яркость, чтобы не ловить тени.
 DOT_MIN_VALUE = 60
 
@@ -80,10 +82,10 @@ class Carpenter:
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
 
-        n, _, stats, centroids = cv2.connectedComponentsWithStats(mask, 8)
+        n, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, 8)
 
         best = None
-        best_fill = 0.0
+        best_circ = DOT_MIN_CIRCULARITY
         for i in range(1, n):
             area = stats[i, cv2.CC_STAT_AREA]
             if area < DOT_MIN_AREA or area > DOT_MAX_AREA:
@@ -98,12 +100,19 @@ class Carpenter:
             if aspect < DOT_ASPECT_MIN or aspect > DOT_ASPECT_MAX:
                 continue
 
-            fill = area / (w * h)
-            if fill < DOT_MIN_FILL:
+            # Круглость по контуру блоба — отделяет кружок от стамески/прочего
+            comp = (labels == i).astype(np.uint8)
+            contours, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if not contours:
                 continue
+            cnt = max(contours, key=cv2.contourArea)
+            perimeter = cv2.arcLength(cnt, True)
+            if perimeter == 0:
+                continue
+            circularity = 4 * math.pi * cv2.contourArea(cnt) / (perimeter * perimeter)
 
-            if fill > best_fill:
-                best_fill = fill
+            if circularity > best_circ:
+                best_circ = circularity
                 cx, cy = centroids[i]
                 best = (int(x1 + cx), int(y1 + cy))
 
